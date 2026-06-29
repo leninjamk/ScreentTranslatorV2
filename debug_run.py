@@ -25,5 +25,5 @@ except Exception as e:
     print("CRASH DETECTADO!")
     traceback.print_exc()
     with open("crash_log.txt", "w", encoding="utf-8") as f:
-        traceback.print_file(f)
+        f.write(traceback.format_exc())
     sys.exit(1)

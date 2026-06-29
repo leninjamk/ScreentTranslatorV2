@@ -15,7 +15,6 @@ class ResultCard(QWidget):
         self.selection_rect = selection_rect # QRect da seleção original
         self.parent_app = parent_app
         
-        self.drag_position = QPoint()
         self.init_ui()
 
     def init_ui(self):
@@ -23,149 +22,75 @@ class ResultCard(QWidget):
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         
-        # Ajustar geometria para cobrir exatamente a seleção na tela (com um mínimo para legibilidade)
+        # Ajustar geometria para cobrir exatamente a seleção na tela (com largura mínima de 120px para leitura)
         x = self.selection_rect.x()
         y = self.selection_rect.y()
-        w = max(self.selection_rect.width(), 200)
-        h = max(self.selection_rect.height(), 100)
+        w = max(self.selection_rect.width(), 120)
+        h = self.selection_rect.height()
         
-        # Adicionar uma folga nas bordas para o texto não ficar colado nas margens da seleção
-        self.setGeometry(x - 4, y - 4, w + 8, h + 8)
+        self.setGeometry(x, y, w, h)
         
-        container = QWidget(self)
-        container.setObjectName("Container")
-        # Estilo moderno e escuro, cobrindo o texto original
-        container.setStyleSheet("""
+        # Container principal
+        self.container = QWidget(self)
+        self.container.setObjectName("Container")
+        
+        # Estilo escuro opaco/semi-transparente para tampar o texto original
+        self.container.setStyleSheet("""
             QWidget#Container {
-                background-color: #111115;
-                border: 2px solid #00a2e8;
-                border-radius: 8px;
+                background-color: rgba(20, 20, 25, 245); /* Cobre o inglês original */
+                border: 1px solid #00a2e8;
+                border-radius: 4px;
             }
             QLabel#TransText {
-                color: #ffffff;
+                color: #00ffcc; /* Ciano/Verde neon moderno */
                 font-family: 'Segoe UI', Arial, sans-serif;
-                font-size: 13px;
-                padding: 4px;
-            }
-            QPushButton#CloseBtn {
-                background-color: #ef4444;
-                color: white;
-                border: none;
-                border-radius: 6px;
-                font-size: 9px;
+                font-size: 11px;
                 font-weight: bold;
-                padding: 2px 5px;
-            }
-            QPushButton#CloseBtn:hover {
-                background-color: #f87171;
-            }
-            QPushButton#CopyBtn {
-                background-color: #27272a;
-                color: #e4e4e7;
-                border: 1px solid #3f3f46;
-                border-radius: 4px;
-                font-size: 9px;
-                padding: 2px 5px;
-            }
-            QPushButton#CopyBtn:hover {
-                background-color: #3f3f46;
+                padding: 2px;
             }
         """)
-
-        # Adicionar sombra sutil
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(15)
-        shadow.setColor(QColor(0, 0, 0, 150))
-        shadow.setOffset(0, 3)
-        container.setGraphicsEffect(shadow)
         
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.addWidget(self.container)
         
-        container_layout = QVBoxLayout(container)
-        container_layout.setContentsMargins(8, 6, 8, 8)
+        container_layout = QVBoxLayout(self.container)
+        container_layout.setContentsMargins(4, 4, 4, 4)
         
-        # Barra de ferramentas miniatura no topo da área traduzida
-        top_bar = QHBoxLayout()
-        top_bar.setSpacing(4)
-        
-        # Pequena label mostrando o idioma
-        lang_indicator = QLabel(self.target_lang_code.upper())
-        lang_indicator.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
-        lang_indicator.setStyleSheet("color: #00a2e8;")
-        top_bar.addWidget(lang_indicator)
-        
-        top_bar.addStretch()
-        
-        # Botão copiar
-        copy_btn = QPushButton("Copiar")
-        copy_btn.setObjectName("CopyBtn")
-        copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        copy_btn.clicked.connect(self.copy_translation)
-        top_bar.addWidget(copy_btn)
-        
-        # Botão fechar
-        close_btn = QPushButton("✕")
-        close_btn.setObjectName("CloseBtn")
-        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        close_btn.clicked.connect(self.close)
-        top_bar.addWidget(close_btn)
-        
-        container_layout.addLayout(top_bar)
-        
-        # Texto Traduzido (usando ScrollArea caso seja grande)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setStyleSheet("background: transparent; border: none;")
-        
-        scroll_content = QWidget()
-        scroll_content.setStyleSheet("background: transparent;")
-        scroll_layout = QVBoxLayout(scroll_content)
-        scroll_layout.setContentsMargins(0, 2, 0, 0)
-        
-        self.trans_label = QLabel(self.translated_text)
+        # Texto Traduzido ocupando 100% da área do balão
+        self.trans_label = QLabel(self.translated_text, self.container)
         self.trans_label.setObjectName("TransText")
         self.trans_label.setWordWrap(True)
-        self.trans_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        scroll_layout.addWidget(self.trans_label)
-        
-        scroll.setWidget(scroll_content)
-        container_layout.addWidget(scroll)
-        
-        main_layout.addWidget(container)
+        self.trans_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        container_layout.addWidget(self.trans_label)
 
-    def copy_translation(self):
-        clipboard = QApplication.clipboard()
-        clipboard.setText(self.translated_text)
-        
     def mousePressEvent(self, event):
+        # Clique simples em qualquer lugar: copia a tradução para a área de transferência e fecha o balão
         if event.button() == Qt.MouseButton.LeftButton:
-            self.drag_position = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
-            event.accept()
-
-    def mouseMoveEvent(self, event):
-        if event.buttons() == Qt.MouseButton.LeftButton:
-            self.move(event.globalPosition().toPoint() - self.drag_position)
+            clipboard = QApplication.clipboard()
+            clipboard.setText(self.translated_text)
+            self.close()
             event.accept()
 
 
 class SettingsWindow(QWidget):
     start_capture_signal = Signal()
-    config_saved = Signal(str, str, str) # ocr_lang_tag, target_lang_code, shortcut_str
+    config_saved = Signal(str, str, str, str) # ocr_lang_tag, target_lang_code, shortcut_str, repeat_shortcut_str
 
-    def __init__(self, ocr_langs, current_ocr, current_target, current_shortcut="Alt+Shift+S", parent_app=None):
+    def __init__(self, ocr_langs, current_ocr, current_target, current_shortcut="Alt+Shift+S", current_repeat="Ctrl+Alt+S", parent_app=None):
         super().__init__()
         self.ocr_langs = ocr_langs
         self.current_ocr = current_ocr
         self.current_target = current_target
         self.current_shortcut = current_shortcut
+        self.current_repeat = current_repeat
         self.parent_app = parent_app
         
         self.init_ui()
 
     def init_ui(self):
         # Janela de configurações clássica com barra de título
-        self.setWindowTitle("Settings - ScreenTranslator")
+        self.setWindowTitle("Configurações - ScreenTranslator")
         self.resize(680, 520)
         
         screen = QApplication.screenAt(QCursor.pos())
@@ -252,77 +177,77 @@ class SettingsWindow(QWidget):
         
         body_layout = QHBoxLayout()
         
-        # Sidebar com as abas idênticas às capturas
+        # Sidebar com as abas traduzidas
         self.sidebar = QListWidget()
         self.sidebar.setFixedWidth(150)
-        self.sidebar.addItem("General")
-        self.sidebar.addItem("Recognition")
-        self.sidebar.addItem("Correction")
-        self.sidebar.addItem("Translation")
-        self.sidebar.addItem("Representation")
-        self.sidebar.addItem("Diagnostics")
+        self.sidebar.addItem("Geral")
+        self.sidebar.addItem("Reconhecimento (OCR)")
+        self.sidebar.addItem("Correção")
+        self.sidebar.addItem("Tradução")
+        self.sidebar.addItem("Aparência")
+        self.sidebar.addItem("Diagnóstico / Logs")
         self.sidebar.setCurrentRow(0)
         self.sidebar.currentRowChanged.connect(self.switch_tab)
         body_layout.addWidget(self.sidebar)
         
         self.stacked_pages = QStackedWidget()
         
-        # --- TAB 1: GENERAL ---
+        # --- TAB 1: GERAL ---
         page_general = QWidget()
         layout_gen = QVBoxLayout(page_general)
         layout_gen.setContentsMargins(10, 0, 0, 0)
         
-        lbl_info_gen = QLabel("This page contains general program settings")
+        lbl_info_gen = QLabel("Esta página contém as configurações gerais do programa.")
         lbl_info_gen.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
         layout_gen.addWidget(lbl_info_gen)
         layout_gen.addSpacing(10)
         
-        # Shortcuts Frame
+        # Frame de Atalhos
         grp_shortcuts = QFrame()
         grp_shortcuts.setFrameStyle(QFrame.Shape.StyledPanel | QFrame.Shadow.Sunken)
         layout_sh = QVBoxLayout(grp_shortcuts)
-        layout_sh.addWidget(QLabel("Shortcuts"))
+        layout_sh.addWidget(QLabel("Atalhos de Teclado Globais"))
         
         row_sh1 = QHBoxLayout()
-        row_sh1.addWidget(QLabel("Capture:"))
+        row_sh1.addWidget(QLabel("Capturar Tela (Selecionar Área):"))
         self.shortcut_input = QLineEdit()
         self.shortcut_input.setText(self.current_shortcut)
         row_sh1.addWidget(self.shortcut_input)
         layout_sh.addLayout(row_sh1)
         
         row_sh2 = QHBoxLayout()
-        row_sh2.addWidget(QLabel("Repeat capture:"))
-        sh2_val = QLineEdit("Ctrl+Alt+S")
-        sh2_val.setEnabled(False)
-        row_sh2.addWidget(sh2_val)
+        row_sh2.addWidget(QLabel("Repetir última captura:"))
+        self.repeat_shortcut_input = QLineEdit()
+        self.repeat_shortcut_input.setText(self.current_repeat)
+        row_sh2.addWidget(self.repeat_shortcut_input)
         layout_sh.addLayout(row_sh2)
         
         layout_gen.addWidget(grp_shortcuts)
         
-        self.check_start_msg = QCheckBox("Show message on program start")
+        self.check_start_msg = QCheckBox("Exibir mensagem informativa ao iniciar")
         self.check_start_msg.setChecked(True)
         layout_gen.addWidget(self.check_start_msg)
         
-        self.check_run_start = QCheckBox("Run at system start")
+        self.check_run_start = QCheckBox("Iniciar com o Windows")
         layout_gen.addWidget(self.check_run_start)
         
-        self.check_portable = QCheckBox("Portable (store data in same folder)")
+        self.check_portable = QCheckBox("Modo Portátil (salvar preferências na mesma pasta)")
         layout_gen.addWidget(self.check_portable)
         
         layout_gen.addStretch()
         self.stacked_pages.addWidget(page_general)
         
-        # --- TAB 2: RECOGNITION ---
+        # --- TAB 2: RECONHECIMENTO ---
         page_ocr = QWidget()
         layout_ocr = QVBoxLayout(page_ocr)
         layout_ocr.setContentsMargins(10, 0, 0, 0)
         
-        lbl_info_ocr = QLabel("This page contains text recognition settings.")
+        lbl_info_ocr = QLabel("Configurações do motor de reconhecimento óptico de caracteres (OCR).")
         layout_ocr.addWidget(lbl_info_ocr)
         layout_ocr.addSpacing(10)
         
         row_ocr1 = QHBoxLayout()
-        row_ocr1.addWidget(QLabel("Default language:"))
+        row_ocr1.addWidget(QLabel("Idioma Padrão de Leitura (Origem):"))
         self.ocr_combo = QComboBox()
         for name, tag in self.ocr_langs:
             self.ocr_combo.addItem(name, tag)
@@ -335,37 +260,37 @@ class SettingsWindow(QWidget):
         layout_ocr.addStretch()
         self.stacked_pages.addWidget(page_ocr)
         
-        # --- TAB 3: CORRECTION ---
+        # --- TAB 3: CORREÇÃO ---
         page_corr = QWidget()
         layout_corr = QVBoxLayout(page_corr)
         layout_corr.setContentsMargins(10, 0, 0, 0)
-        layout_corr.addWidget(QLabel("This page contains recognized text correction settings."))
-        self.check_auto_corr = QCheckBox("Use auto corrections (hunspell)")
+        layout_corr.addWidget(QLabel("Esta página contém opções de correção gramatical após a leitura."))
+        self.check_auto_corr = QCheckBox("Usar correções automáticas de dicionário (hunspell)")
         layout_corr.addWidget(self.check_auto_corr)
         layout_corr.addStretch()
         self.stacked_pages.addWidget(page_corr)
         
-        # --- TAB 4: TRANSLATION ---
+        # --- TAB 4: TRADUÇÃO ---
         page_trans = QWidget()
         layout_trans = QVBoxLayout(page_trans)
         layout_trans.setContentsMargins(10, 0, 0, 0)
         
-        lbl_info_trans = QLabel("This page contains settings related to translation.")
+        lbl_info_trans = QLabel("Configurações do serviço de tradução automática do texto.")
         layout_trans.addWidget(lbl_info_trans)
         
-        self.check_trans_enable = QCheckBox("Translate text")
+        self.check_trans_enable = QCheckBox("Traduzir texto automaticamente")
         self.check_trans_enable.setChecked(True)
         layout_trans.addWidget(self.check_trans_enable)
         
         row_tr1 = QHBoxLayout()
-        row_tr1.addWidget(QLabel("Language (Destino):"))
+        row_tr1.addWidget(QLabel("Traduzir para (Destino):"))
         self.target_combo = QComboBox()
         languages = {
-            "Portuguese": "pt",
-            "English": "en",
-            "Spanish": "es",
-            "French": "fr",
-            "German": "de",
+            "Português (Brasil)": "pt",
+            "Inglês": "en",
+            "Espanhol": "es",
+            "Francês": "fr",
+            "Alemão": "de",
             "Italian": "it",
             "Japanese": "ja",
             "Korean": "ko",
@@ -382,23 +307,24 @@ class SettingsWindow(QWidget):
         layout_trans.addStretch()
         self.stacked_pages.addWidget(page_trans)
         
-        # --- TAB 5: REPRESENTATION ---
+        # --- TAB 5: APARÊNCIA ---
         page_repr = QWidget()
         layout_repr = QVBoxLayout(page_repr)
         layout_repr.setContentsMargins(10, 0, 0, 0)
-        layout_repr.addWidget(QLabel("This page contains result representation settings"))
+        layout_repr.addWidget(QLabel("Esta página contém as configurações de exibição do resultado."))
         
         repr_info = QLabel("<b>Substituição no Local:</b> Ativada por padrão.<br>"
-                           "A tradução é exibida em uma camada flutuante exatamente sobre o texto selecionado na tela.")
+                           "A tradução é exibida em uma camada flutuante exatamente sobre o texto selecionado na tela.<br>"
+                           "Dê <b>Clique Duplo</b> na tradução para copiá-la para a área de transferência e fechar o balão.")
         layout_repr.addWidget(repr_info)
         layout_repr.addStretch()
         self.stacked_pages.addWidget(page_repr)
         
-        # --- TAB 6: DIAGNOSTICS & LOGS ---
+        # --- TAB 6: DIAGNÓSTICO & LOGS ---
         page_logs = QWidget()
         layout_logs = QVBoxLayout(page_logs)
         layout_logs.setContentsMargins(10, 0, 0, 0)
-        layout_logs.addWidget(QLabel("Logs & Diagnostics"))
+        layout_logs.addWidget(QLabel("Painel de Diagnóstico e Logs"))
         
         self.log_area = QTextEdit()
         self.log_area.setObjectName("LogArea")
@@ -413,10 +339,10 @@ class SettingsWindow(QWidget):
         
         # Botões inferiores
         bottom_bar = QHBoxLayout()
-        self.btn_capture = QPushButton("Capture")
+        self.btn_capture = QPushButton("Capturar Tela")
         self.btn_capture.clicked.connect(self.on_capture_clicked)
         
-        self.btn_save = QPushButton("Save Settings")
+        self.btn_save = QPushButton("Salvar Configurações")
         self.btn_save.clicked.connect(self.save_settings)
         
         bottom_bar.addWidget(self.btn_capture)
@@ -440,12 +366,11 @@ class SettingsWindow(QWidget):
         ocr_lang = self.ocr_combo.currentData()
         target_lang = self.target_combo.currentData()
         shortcut = self.shortcut_input.text().strip()
+        repeat_shortcut = self.repeat_shortcut_input.text().strip()
         
-        self.config_saved.emit(ocr_lang, target_lang, shortcut)
-        self.add_log(f"[Config] Saved: OCR={ocr_lang}, Target={target_lang}, Hotkey={shortcut}")
+        self.config_saved.emit(ocr_lang, target_lang, shortcut, repeat_shortcut)
+        self.add_log(f"[Config] Salvo: OCR={ocr_lang}, Destino={target_lang}, Captura={shortcut}, Repetição={repeat_shortcut}")
         
-        self.btn_save.setText("Saved! ✓")
+        self.btn_save.setText("Salvo! ✓")
         from PySide6.QtCore import QTimer
-        QTimer.singleShot(1500, lambda: (
-            self.btn_save.setText("Save Settings")
-        ))
+        QTimer.singleShot(1500, lambda: self.btn_save.setText("Salvar Configurações"))

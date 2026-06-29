@@ -22,22 +22,18 @@ def get_available_ocr_languages():
 
 def perform_ocr(image, lang_tag=None):
     """
-    Executa OCR em uma imagem do Pillow usando a API nativa do Windows (winocr).
-    Se lang_tag for especificado (ex: 'en-US' ou 'en'), inicializa o OCR com esse idioma.
+    Executa OCR em uma imagem do Pillow usando a API nativa do Windows de forma síncrona.
     """
     try:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
+        from winocr import recognize_pil_sync
         
-        # Se lang_tag estiver vazio ou nulo, winocr usa o padrão do perfil do usuário
         if lang_tag:
-            # winocr.recognize_pil aceita a linguagem como segundo parâmetro opcional
-            result = loop.run_until_complete(winocr.recognize_pil(image, lang_tag))
+            result = recognize_pil_sync(image, lang_tag)
         else:
-            result = loop.run_until_complete(winocr.recognize_pil(image))
+            result = recognize_pil_sync(image)
             
-        loop.close()
-        return result.text
+        # O retorno do winocr síncrono é um dicionário contendo o texto
+        return result.get('text', '')
     except Exception as e:
         print(f"Erro no OCR: {e}")
         import traceback
