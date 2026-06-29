@@ -9,7 +9,7 @@ from pynput import keyboard
 from PIL import Image
 
 from capture import ScreenCaptureWidget
-from translator import perform_ocr, translate_text, get_available_ocr_languages
+from translator import perform_ocr, translate_text, get_available_ocr_languages, perform_online_ocr
 from ui_components import ResultCard, SettingsWindow
 from config import load_config, save_config
 
@@ -34,31 +34,41 @@ class TranslationWorker(QThread):
     finished = Signal(str, str, str, object)  # original_text, translated_text, lang_code, selection_rect
     log_signal = Signal(str)
 
-    def __init__(self, image, ocr_lang, target_lang, selection_rect):
+    def __init__(self, image, ocr_lang, target_lang, selection_rect, ocr_engine="local", ocr_api_key=""):
         super().__init__()
         self.image = image
         self.ocr_lang = ocr_lang
         self.target_lang = target_lang
         self.selection_rect = selection_rect
+        self.ocr_engine = ocr_engine
+        self.ocr_api_key = ocr_api_key
 
     def run(self):
         try:
-            self.log_signal.emit("[OCR] Iniciando OCR nativo...")
             # Se a imagem for None, usamos um fluxo de retradução sem OCR
             if self.image is not None:
-                original_text = perform_ocr(self.image, self.ocr_lang)
+                if self.ocr_engine == "online":
+                    self.log_signal.emit("[OCR] Iniciando OCR Online (Auto-Detect)...")
+                    original_text = perform_online_ocr(self.image, self.ocr_api_key)
+                else:
+                    self.log_signal.emit("[OCR] Iniciando OCR local nativo...")
+                    original_text = perform_ocr(self.image, self.ocr_lang)
             else:
                 original_text = ""
 
-            if original_text.strip():
+            if original_text.strip() and not original_text.startswith("Erro no OCR Online") and not original_text.startswith("Erro de conexão"):
                 self.log_signal.emit(f"[OCR] Sucesso! Texto detectado ({len(original_text)} caracteres): '{original_text[:50]}...'")
                 self.log_signal.emit(f"[Tradutor] Solicitando tradução para '{self.target_lang}'...")
                 translated_text = translate_text(original_text, self.target_lang)
                 self.log_signal.emit("[Tradutor] Tradução concluída com sucesso.")
             else:
                 if self.image is not None:
-                    self.log_signal.emit("[OCR] Aviso: Nenhum texto foi detectado na imagem selecionada!")
-                    translated_text = "Nenhum texto detectado na imagem."
+                    if original_text.startswith("Erro no OCR Online") or original_text.startswith("Erro de conexão"):
+                        self.log_signal.emit(f"[OCR] {original_text}")
+                        translated_text = original_text
+                    else:
+                        self.log_signal.emit("[OCR] Aviso: Nenhum texto foi detectado na imagem selecionada!")
+                        translated_text = "Nenhum texto detectado na imagem."
                 else:
                     translated_text = ""
             
@@ -80,6 +90,8 @@ class ScreenTranslatorApp(QObject):
         self.target_lang = self.config_data["target_lang"]
         self.shortcut_str = self.config_data["shortcut"]
         self.repeat_shortcut_str = self.config_data.get("repeat_shortcut", "Ctrl+Alt+S")
+        self.ocr_engine = self.config_data.get("ocr_engine", "local")
+        self.ocr_api_key = self.config_data.get("ocr_api_key", "")
         
         # Guardar a última área de captura para a função repetir captura
         self.last_rect = None
@@ -100,7 +112,8 @@ class ScreenTranslatorApp(QObject):
 
         # Criar a Janela de Configurações principal
         self.settings_window = SettingsWindow(
-            self.ocr_languages, self.ocr_lang, self.target_lang, self.shortcut_str, self.repeat_shortcut_str, self
+            self.ocr_languages, self.ocr_lang, self.target_lang, self.shortcut_str, self.repeat_shortcut_str,
+            self.ocr_engine, self.ocr_api_key, self
         )
         self.settings_window.start_capture_signal.connect(self.start_capture)
         self.settings_window.config_saved.connect(self.update_config)
@@ -108,17 +121,21 @@ class ScreenTranslatorApp(QObject):
         self.setup_tray()
         self.update_hotkey()
 
-    def update_config(self, ocr_lang_tag, target_lang_code, shortcut_str, repeat_shortcut_str):
+    def update_config(self, ocr_lang_tag, target_lang_code, shortcut_str, repeat_shortcut_str, ocr_engine, ocr_api_key):
         self.ocr_lang = ocr_lang_tag
         self.target_lang = target_lang_code
         self.shortcut_str = shortcut_str
         self.repeat_shortcut_str = repeat_shortcut_str
+        self.ocr_engine = ocr_engine
+        self.ocr_api_key = ocr_api_key
         
         # Salvar em config.json
         self.config_data["ocr_lang"] = ocr_lang_tag
         self.config_data["target_lang"] = target_lang_code
         self.config_data["shortcut"] = shortcut_str
         self.config_data["repeat_shortcut"] = repeat_shortcut_str
+        self.config_data["ocr_engine"] = ocr_engine
+        self.config_data["ocr_api_key"] = ocr_api_key
         save_config(self.config_data)
         
         self.update_hotkey()
@@ -265,7 +282,7 @@ class ScreenTranslatorApp(QObject):
             
             self.settings_window.add_log(f"[App] Imagem capturada ({image.size[0]}x{image.size[1]}px). Processando...")
             
-            self.worker = TranslationWorker(image, self.ocr_lang, self.target_lang, selection_rect)
+            self.worker = TranslationWorker(image, self.ocr_lang, self.target_lang, selection_rect, self.ocr_engine, self.ocr_api_key)
             self.worker.log_signal.connect(self.settings_window.add_log)
             self.worker.finished.connect(self.show_result)
             self.worker.start()

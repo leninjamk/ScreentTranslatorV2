@@ -75,15 +75,17 @@ class ResultCard(QWidget):
 
 class SettingsWindow(QWidget):
     start_capture_signal = Signal()
-    config_saved = Signal(str, str, str, str) # ocr_lang_tag, target_lang_code, shortcut_str, repeat_shortcut_str
+    config_saved = Signal(str, str, str, str, str, str) # ocr_lang_tag, target_lang_code, shortcut_str, repeat_shortcut_str, ocr_engine, ocr_api_key
 
-    def __init__(self, ocr_langs, current_ocr, current_target, current_shortcut="Alt+Shift+S", current_repeat="Ctrl+Alt+S", parent_app=None):
+    def __init__(self, ocr_langs, current_ocr, current_target, current_shortcut="Alt+Shift+S", current_repeat="Ctrl+Alt+S", current_engine="local", current_api_key="", parent_app=None):
         super().__init__()
         self.ocr_langs = ocr_langs
         self.current_ocr = current_ocr
         self.current_target = current_target
         self.current_shortcut = current_shortcut
         self.current_repeat = current_repeat
+        self.current_engine = current_engine
+        self.current_api_key = current_api_key
         self.parent_app = parent_app
         
         self.init_ui()
@@ -246,8 +248,27 @@ class SettingsWindow(QWidget):
         layout_ocr.addWidget(lbl_info_ocr)
         layout_ocr.addSpacing(10)
         
+        row_ocr_engine = QHBoxLayout()
+        row_ocr_engine.addWidget(QLabel("Motor de OCR:"))
+        self.engine_combo = QComboBox()
+        self.engine_combo.addItem("Local (Rápido, Offline)", "local")
+        self.engine_combo.addItem("Online (Auto-Detect, Sem Instalar Nada)", "online")
+        idx_eng = self.engine_combo.findData(self.current_engine)
+        if idx_eng != -1:
+            self.engine_combo.setCurrentIndex(idx_eng)
+        row_ocr_engine.addWidget(self.engine_combo)
+        layout_ocr.addLayout(row_ocr_engine)
+        
+        row_ocr_key = QHBoxLayout()
+        row_ocr_key.addWidget(QLabel("Chave de API OCR.space (Opcional):"))
+        self.ocr_key_input = QLineEdit()
+        self.ocr_key_input.setText(self.current_api_key)
+        self.ocr_key_input.setPlaceholderText("Deixe em branco para usar a chave pública padrão")
+        row_ocr_key.addWidget(self.ocr_key_input)
+        layout_ocr.addLayout(row_ocr_key)
+        
         row_ocr1 = QHBoxLayout()
-        row_ocr1.addWidget(QLabel("Idioma Padrão de Leitura (Origem):"))
+        row_ocr1.addWidget(QLabel("Idioma Local de Leitura (Se usar motor Local):"))
         self.ocr_combo = QComboBox()
         for name, tag in self.ocr_langs:
             self.ocr_combo.addItem(name, tag)
@@ -256,6 +277,30 @@ class SettingsWindow(QWidget):
             self.ocr_combo.setCurrentIndex(idx)
         row_ocr1.addWidget(self.ocr_combo)
         layout_ocr.addLayout(row_ocr1)
+        
+        layout_ocr.addSpacing(15)
+        
+        ocr_help = QLabel(
+            "💡 <b>Como ler outros idiomas (Espanhol, Japonês, etc)?</b><br>"
+            "Este programa utiliza o motor de OCR nativo do Windows para máxima velocidade, segurança e privacidade offline.<br>"
+            "Se o idioma que você quer ler não estiver aparecendo na lista acima, você pode instalá-lo no Windows:<br>"
+            "1. Abra as <b>Configurações do Windows</b> (Win+I).<br>"
+            "2. Vá em <b>Hora e Idioma</b> -> <b>Idioma e Região</b>.<br>"
+            "3. Clique em <b>Adicionar um idioma</b>.<br>"
+            "4. Procure e escolha o idioma desejado (ex: Japonês, Espanhol).<br>"
+            "5. Avance e certifique-se de marcar a opção <b>'Reconhecimento Óptico de Caracteres (OCR)'</b>.<br>"
+            "6. Após o Windows terminar o download, feche e abra o ScreenTranslator. O novo idioma estará disponível para seleção!"
+        )
+        ocr_help.setWordWrap(True)
+        ocr_help.setStyleSheet("""
+            background-color: #e5f1fb;
+            border: 1px solid #b8d6f4;
+            border-radius: 5px;
+            padding: 8px;
+            color: #004085;
+            font-size: 11px;
+        """)
+        layout_ocr.addWidget(ocr_help)
         
         layout_ocr.addStretch()
         self.stacked_pages.addWidget(page_ocr)
@@ -367,9 +412,11 @@ class SettingsWindow(QWidget):
         target_lang = self.target_combo.currentData()
         shortcut = self.shortcut_input.text().strip()
         repeat_shortcut = self.repeat_shortcut_input.text().strip()
+        ocr_engine = self.engine_combo.currentData()
+        ocr_api_key = self.ocr_key_input.text().strip()
         
-        self.config_saved.emit(ocr_lang, target_lang, shortcut, repeat_shortcut)
-        self.add_log(f"[Config] Salvo: OCR={ocr_lang}, Destino={target_lang}, Captura={shortcut}, Repetição={repeat_shortcut}")
+        self.config_saved.emit(ocr_lang, target_lang, shortcut, repeat_shortcut, ocr_engine, ocr_api_key)
+        self.add_log(f"[Config] Salvo: OCR={ocr_lang}, Destino={target_lang}, Captura={shortcut}, Repetição={repeat_shortcut}, Motor={ocr_engine}")
         
         self.btn_save.setText("Salvo! ✓")
         from PySide6.QtCore import QTimer

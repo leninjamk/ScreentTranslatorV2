@@ -7,7 +7,9 @@ DEFAULT_CONFIG = {
     "shortcut": "Alt+Shift+S",
     "repeat_shortcut": "Ctrl+Alt+S",
     "ocr_lang": "",
-    "target_lang": "pt"
+    "target_lang": "pt",
+    "ocr_engine": "local",
+    "ocr_api_key": ""
 }
 
 def load_config():

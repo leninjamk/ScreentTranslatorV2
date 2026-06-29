@@ -26,6 +26,7 @@ class ScreenCaptureWidget(QWidget):
             
         self.screen_geo = screen.geometry()
         self.setGeometry(self.screen_geo)
+        self.setWindowState(Qt.WindowState.WindowFullScreen)
         
         self.log_signal.emit(f"[Captura] Tela selecionada: {screen.name()} ({self.screen_geo.width()}x{self.screen_geo.height()})")
         
